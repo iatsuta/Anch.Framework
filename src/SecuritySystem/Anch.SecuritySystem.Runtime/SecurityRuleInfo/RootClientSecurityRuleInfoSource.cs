@@ -1,4 +1,6 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Collections.Frozen;
+
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Anch.SecuritySystem.SecurityRuleInfo;
 
@@ -8,7 +10,6 @@ public class RootClientSecurityRuleInfoSource(
     IEnumerable<IClientSecurityRuleInfoSource> elements)
     : IClientSecurityRuleInfoSource
 {
-    private readonly ClientSecurityRuleInfo[] infos = elements.SelectMany(el => el.GetInfos()).Distinct().ToArray();
-
-    public IEnumerable<ClientSecurityRuleInfo> GetInfos() => this.infos;
+    public FrozenDictionary<DomainSecurityRule.ClientSecurityRule, DomainSecurityRule> Rules { get; } =
+        elements.SelectMany(el => el.Rules).Distinct().ToFrozenDictionary(pair => pair.Key, pair => pair.Value);
 }

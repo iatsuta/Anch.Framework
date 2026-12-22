@@ -1,4 +1,5 @@
-﻿using System.Collections.Immutable;
+﻿using System.Collections.Frozen;
+using System.Collections.Immutable;
 
 using Anch.SecuritySystem.AccessDenied;
 using Anch.SecuritySystem.AvailableSecurity;
@@ -23,7 +24,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
     public async Task GetAvailableSecurityRules_PrimitiveRuleAndUserHasRole_RuleAvailableViaRoleCache()
     {
         // Arrange
-        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Info("Primitive", ExampleSecurityRole.TestRole.ToSecurityRule()));
+        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Rule("Primitive", ExampleSecurityRole.TestRole.ToSecurityRule()));
 
         // Act
         var result = await env.GetAvailableNamesAsync();
@@ -39,7 +40,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
     public async Task GetAvailableSecurityRules_PrimitiveRuleAndUserHasNoRole_RuleExcludedViaRoleCache()
     {
         // Arrange
-        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole2], Info("Primitive", ExampleSecurityRole.TestRole.ToSecurityRule()));
+        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole2], Rule("Primitive", ExampleSecurityRole.TestRole.ToSecurityRule()));
 
         // Act
         var result = await env.GetAvailableNamesAsync();
@@ -57,15 +58,15 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
         // Arrange
         var env = this.CreateEnvironment(
             [ExampleSecurityRole.TestRole],
-            Info("Allowed", ExampleSecurityRole.TestRole.ToSecurityRule()),
-            Info("AllowedAny", new[] { ExampleSecurityRole.TestRole, ExampleSecurityRole.TestRole2 }.ToSecurityRule()),
-            Info("Denied", ExampleSecurityRole.TestRole3.ToSecurityRule()));
+            Rule("Allowed", ExampleSecurityRole.TestRole.ToSecurityRule()),
+            Rule("AllowedAny", new[] { ExampleSecurityRole.TestRole, ExampleSecurityRole.TestRole2 }.ToSecurityRule()),
+            Rule("Denied", ExampleSecurityRole.TestRole3.ToSecurityRule()));
 
         // Act
         var result = await env.GetAvailableNamesAsync();
 
         // Assert
-        Assert.Equal(["Allowed", "AllowedAny"], result);
+        Assert.Equal(["Allowed", "AllowedAny"], result.Order());
 
         env.AssertRolesLoaded(1);
         env.AssertPermissionSystemNotUsed();
@@ -75,7 +76,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
     public async Task GetAvailableSecurityRules_RepeatedEnumeration_RolesLoadedOnce()
     {
         // Arrange
-        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Info("Primitive", ExampleSecurityRole.TestRole.ToSecurityRule()));
+        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Rule("Primitive", ExampleSecurityRole.TestRole.ToSecurityRule()));
 
         // Act
         await env.GetAvailableNamesAsync();
@@ -94,7 +95,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
         // Arrange: the operation is expanded by the access optimizer into the non-expanded rule of TestRole4.
         var env = this.CreateEnvironment(
             userHasRole ? [ExampleSecurityRole.TestRole4] : [ExampleSecurityRole.TestRole2],
-            Info("Operation", ExampleSecurityOperation.BusinessUnitView.ToSecurityRule()));
+            Rule("Operation", ExampleSecurityOperation.BusinessUnitView.ToSecurityRule()));
 
         // Act
         var result = await env.GetAvailableNamesAsync();
@@ -114,7 +115,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
         // Arrange
         var rule = ExampleSecurityRole.TestRole.ToSecurityRule() with { CustomRestriction = SecurityPathRestriction.Ignored };
 
-        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Info("Custom", rule));
+        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Rule("Custom", rule));
 
         env.SetPermissionSourceResult(permissionSourceResult);
 
@@ -134,7 +135,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
         // Arrange
         var rule = ExampleSecurityRole.TestRole.ToSecurityRule() with { CustomCredential = CustomCredential };
 
-        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Info("Custom", rule));
+        var env = this.CreateEnvironment([ExampleSecurityRole.TestRole], Rule("Custom", rule));
 
         env.SetPermissionSourceResult(true);
 
@@ -156,9 +157,9 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
 
         var env = this.CreateEnvironment(
             [ExampleSecurityRole.TestRole],
-            Info("Primitive1", ExampleSecurityRole.TestRole.ToSecurityRule()),
-            Info("Custom", custom),
-            Info("Primitive2", ExampleSecurityRole.TestRole3.ToSecurityRule()));
+            Rule("Primitive1", ExampleSecurityRole.TestRole.ToSecurityRule()),
+            Rule("Custom", custom),
+            Rule("Primitive2", ExampleSecurityRole.TestRole3.ToSecurityRule()));
 
         env.SetPermissionSourceResult(true);
 
@@ -166,7 +167,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
         var result = await env.GetAvailableNamesAsync();
 
         // Assert
-        Assert.Equal(["Primitive1", "Custom"], result);
+        Assert.Equal(["Custom", "Primitive1"], result.Order());
 
         env.AssertRolesLoaded(1);
         env.AssertPermissionSystemUsed(permissionSourcesRequested: 1, accessChecks: 1);
@@ -182,7 +183,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
 
         var env = this.CreateEnvironment(
             userHasPrimitiveRole ? [ExampleSecurityRole.TestRole] : [ExampleSecurityRole.TestRole3],
-            Info("Or", ExampleSecurityRole.TestRole.ToSecurityRule().Or(custom)));
+            Rule("Or", ExampleSecurityRole.TestRole.ToSecurityRule().Or(custom)));
 
         env.SetPermissionSourceResult(true);
 
@@ -196,7 +197,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
         env.AssertPermissionSystemUsed(permissionSourcesRequested: expectedPermissionChecks, accessChecks: expectedPermissionChecks);
     }
 
-    private TestEnvironmentContext CreateEnvironment(SecurityRole[] availableRoles, params ClientSecurityRuleInfo[] infos)
+    private TestEnvironmentContext CreateEnvironment(SecurityRole[] availableRoles, params KeyValuePair<DomainSecurityRule.ClientSecurityRule, DomainSecurityRule>[] rules)
     {
         var roleSource = Substitute.For<IAvailableSecurityRoleSource>();
 
@@ -215,13 +216,13 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
             roleSource,
             ImmutableArray.Create(permissionSystem));
 
-        var infoSource = Substitute.For<IClientSecurityRuleInfoSource>();
-        infoSource.GetInfos().Returns(infos);
+        var scopeExpander = Substitute.For<IClientSecurityRuleScopeExpander>();
+        scopeExpander.Expand(ClientSecurityRuleScope.Root).Returns(rules.ToFrozenDictionary(pair => pair.Key, pair => pair.Value));
 
-        return new TestEnvironmentContext(new AvailableClientSecurityRuleSource(infoSource, securitySystem), roleSource, permissionSystem, permissionSource);
+        return new TestEnvironmentContext(new AvailableClientSecurityRuleSource(scopeExpander, securitySystem), roleSource, permissionSystem, permissionSource);
     }
 
-    private static ClientSecurityRuleInfo Info(string name, DomainSecurityRule implementation) => new(name, implementation);
+    private static KeyValuePair<DomainSecurityRule.ClientSecurityRule, DomainSecurityRule> Rule(string name, DomainSecurityRule implementation) => new(new(name), implementation);
 
     private sealed class TestEnvironmentContext(
         AvailableClientSecurityRuleSource source,
@@ -230,7 +231,7 @@ public class AvailableClientSecurityRuleSourceTests(IServiceProvider rootService
         IPermissionSource permissionSource)
     {
         public async Task<string[]> GetAvailableNamesAsync() =>
-            await source.GetAvailableSecurityRules().Select(rule => rule.Name).ToArrayAsync();
+            await source.GetAvailableSecurityRules(ClientSecurityRuleScope.Root).Select(rule => rule.Name).ToArrayAsync();
 
         public void SetPermissionSourceResult(bool result) =>
             permissionSource.HasAccessAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(result));

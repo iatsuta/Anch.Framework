@@ -281,6 +281,13 @@ public class SecuritySystemSetup : ISecuritySystemSetup, IServiceInitializer
         return this;
     }
 
+    public ISecuritySystemSetup AddClientSecurityRuleScope(ClientSecurityRuleScope scope, params DomainSecurityRule[] rules)
+    {
+        this.registerActions.Add(sc => sc.AddSingletonFrom((IClientSecurityRuleScopeFactory factory) => factory.Create(scope, rules)));
+
+        return this;
+    }
+
     public ISecuritySystemSetup AddClientSecurityRuleInfoSource(Type sourceType)
     {
         this.registerActions.Add(sc => sc.AddKeyedSingleton<IClientSecurityRuleInfoSource>(IClientSecurityRuleInfoSource.ElementKey,
@@ -546,6 +553,14 @@ public class SecuritySystemSetup : ISecuritySystemSetup, IServiceInitializer
 
                 return factory.Create(securityRuleCredential);
             })
-            .AddScoped<IAvailableClientSecurityRuleSourceFactory, AvailableClientSecurityRuleSourceFactory>();
+            .AddScoped<IAvailableClientSecurityRuleSourceFactory, AvailableClientSecurityRuleSourceFactory>()
+
+            .AddScoped(typeof(IAvailableClientSecurityRuleSource<>), typeof(CurrentUserAvailableClientSecurityRuleSource<>))
+            .AddScoped(typeof(IAvailableClientSecurityRuleSourceFactory<>), typeof(AvailableClientSecurityRuleSourceFactory<>))
+
+            .AddSingletonFrom((IClientSecurityRuleInfoSource source) => new ClientSecurityRuleScopeInfo(ClientSecurityRuleScope.Root, source.Rules))
+            .AddSingleton<IClientSecurityRuleScopeExpander, ClientSecurityRuleScopeExpander>()
+
+            .AddSingleton<IClientSecurityRuleScopeFactory, ClientSecurityRuleScopeFactory>();
     }
 }

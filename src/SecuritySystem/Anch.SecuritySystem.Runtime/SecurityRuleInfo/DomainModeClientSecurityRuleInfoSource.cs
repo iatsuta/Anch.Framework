@@ -1,14 +1,15 @@
-﻿namespace Anch.SecuritySystem.SecurityRuleInfo;
+﻿using System.Collections.Frozen;
+
+namespace Anch.SecuritySystem.SecurityRuleInfo;
 
 /// <summary>Exposes the domain type modes as client rules.</summary>
 public class DomainModeClientSecurityRuleInfoSource(IClientSecurityRuleNameExtractor clientSecurityRuleNameExtractor, IClientDomainModeSecurityRuleSource clientDomainModeSecurityRuleSource)
     : IClientSecurityRuleInfoSource
 {
-    private readonly ClientSecurityRuleInfo[] infos =
+    public FrozenDictionary<DomainSecurityRule.ClientSecurityRule, DomainSecurityRule> Rules { get; } =
 
         clientDomainModeSecurityRuleSource.GetRules()
-            .Select(securityRule => new ClientSecurityRuleInfo(clientSecurityRuleNameExtractor.ExtractName(securityRule), securityRule))
-            .ToArray();
-
-    public IEnumerable<ClientSecurityRuleInfo> GetInfos() => this.infos;
+            .ToFrozenDictionary(
+                securityRule => new DomainSecurityRule.ClientSecurityRule(clientSecurityRuleNameExtractor.ExtractName(securityRule)),
+                DomainSecurityRule (securityRule) => securityRule);
 }

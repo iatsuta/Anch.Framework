@@ -87,14 +87,14 @@ public class PermissionManagementService<TPrincipal, TPermission, TSecurityRole,
 
         await genericRepository.SaveAsync(newDbPermission, ct);
 
-        var newPermissionRestrictions = await managedPermission.Restrictions.ToAsyncEnumerable().SelectMany(async (restrictionGroup, ct) =>
+        var newPermissionRestrictions = await managedPermission.Restrictions.ToAsyncEnumerable().SelectMany(async (restrictionGroup, lct) =>
         {
             var securityContextTypeIdentity = securityContextInfoSource.GetSecurityContextInfo(restrictionGroup.Key).Identity;
 
-            var dbSecurityContextType = await securityContextTypeRepository.GetObjectAsync(securityContextTypeIdentity, ct);
+            var dbSecurityContextType = await securityContextTypeRepository.GetObjectAsync(securityContextTypeIdentity, lct);
 
             return restrictionGroup.Value.Cast<TSecurityContextObjectIdent>().Select(securityContextId => new { dbSecurityContextType, securityContextId });
-        }).Select(async (pair, ct) =>
+        }).Select(async (pair, lct) =>
         {
             var newDbPermissionRestriction = new TPermissionRestriction();
 
@@ -102,7 +102,7 @@ public class PermissionManagementService<TPrincipal, TPermission, TSecurityRole,
             restrictionBindingInfo.SecurityContextObjectId.Setter(newDbPermissionRestriction, pair.securityContextId);
             restrictionBindingInfo.SecurityContextType.Setter(newDbPermissionRestriction, pair.dbSecurityContextType);
 
-            await genericRepository.SaveAsync(newDbPermissionRestriction, ct);
+            await genericRepository.SaveAsync(newDbPermissionRestriction, lct);
 
             return newDbPermissionRestriction;
         }).ToImmutableArrayAsync(ct);
@@ -172,10 +172,10 @@ public class PermissionManagementService<TPrincipal, TPermission, TSecurityRole,
             bindingInfo.PermissionStartDate?.Setter.Invoke(dbPermission, managedPermission.Period.StartDate);
             bindingInfo.PermissionEndDate?.Setter.Invoke(dbPermission, managedPermission.Period.EndDate);
 
-            var newPermissionRestrictions = await restrictionMergeResult.AddingItems.ToAsyncEnumerable().Select(async (restriction, ct) =>
+            var newPermissionRestrictions = await restrictionMergeResult.AddingItems.ToAsyncEnumerable().Select(async (restriction, lct) =>
             {
                 var dbSecurityContextType =
-                    await securityContextTypeRepository.GetObjectAsync(restriction.Key, ct);
+                    await securityContextTypeRepository.GetObjectAsync(restriction.Key, lct);
 
                 var newPermissionRestriction = new TPermissionRestriction();
 
@@ -183,7 +183,7 @@ public class PermissionManagementService<TPrincipal, TPermission, TSecurityRole,
                 restrictionBindingInfo.SecurityContextObjectId.Setter(newPermissionRestriction, restriction.securityContextId);
                 restrictionBindingInfo.SecurityContextType.Setter(newPermissionRestriction, dbSecurityContextType);
 
-                await genericRepository.SaveAsync(newPermissionRestriction, ct);
+                await genericRepository.SaveAsync(newPermissionRestriction, lct);
 
                 return newPermissionRestriction;
             }).ToArrayAsync(ct);

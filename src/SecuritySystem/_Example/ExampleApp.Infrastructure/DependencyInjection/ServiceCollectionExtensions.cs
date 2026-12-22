@@ -165,7 +165,11 @@ public static class ServiceCollectionExtensions
 
                         .AddPrincipalManagementListener<ExamplePrincipalManagementListener>()
 
-                        .AddNotification());
+                        .AddNotification()
+
+                        .AddClientSecurityRuleScope(ExampleClientSecurityRuleScope.TestScope,
+                            SecurityRule.View.ToDomain<TestObject>(),
+                            SecurityRule.View.ToDomain<BusinessUnit>()));
         }
     }
 }
