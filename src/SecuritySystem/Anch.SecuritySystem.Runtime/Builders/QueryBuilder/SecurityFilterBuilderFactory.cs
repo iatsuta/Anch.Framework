@@ -18,13 +18,13 @@ public class SecurityFilterBuilderFactory<TDomainObject>(
     {
         var securityFilterInfoList = await permissionSystems
             .ToAsyncEnumerable()
-            .Select(async (permissionSystem, ct) =>
+            .Select(async (permissionSystem, lct) =>
             {
                 var factoryType = typeof(SecurityFilterBuilderFactory<,>).MakeGenericType(typeof(TDomainObject), permissionSystem.PermissionType);
 
                 var factory = serviceProxyFactory.Create<ISecurityFilterFactory<TDomainObject>>(factoryType, permissionSystem);
 
-                return await factory.CreateFilterAsync(securityRule, securityPath, ct);
+                return await factory.CreateFilterAsync(securityRule, securityPath, lct);
             }).ToListAsync(ct);
 
         return new SecurityFilterInfo<TDomainObject>(

@@ -2,8 +2,6 @@
 using Anch.Workflow.Domain.Runtime;
 using Anch.Workflow.States;
 
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Anch.Workflow.Persistence.Inline;
 
 public class StateInstanceSerializer<TSource, TStatus>(

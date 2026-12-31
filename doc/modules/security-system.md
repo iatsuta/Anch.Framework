@@ -43,7 +43,7 @@ A rule is data. To grant access, the rule is expanded into a set of roles and ch
 - **Role/operation**: `NonExpandedRolesSecurityRule` (a set of roles, created via `role.ToSecurityRule()` or implicitly from `SecurityRole`/`SecurityRole[]`), `OperationSecurityRule`, `NonExpandedRoleGroupSecurityRule`, `ExpandedRolesSecurityRule`, `ExpandedRoleGroupSecurityRule` (after expansion), `AnyRoleSecurityRule` (`DomainSecurityRule.AnyRole`), `RoleFactorySecurityRule`.
   All inherit `RoleBaseSecurityRule` with customization: `CustomExpandType` (`HierarchicalExpandType`, `Children` by default), `CustomRestriction` (`SecurityPathRestriction`), `CustomCredential`.
 - **Mode**: `SecurityRule.View`, `SecurityRule.Edit` (`ModeSecurityRule`) and `DomainModeSecurityRule(DomainType, Mode)`: "View mode for type X". The implementation for a type is set with `AddDomainSecurity<T>(b => b.SetView(...).SetEdit(...))`.
-- **Client rules**: `ClientSecurityRule(name)`, `SecurityRuleHeader(name)`, a "name → implementation" mapping (`AddSecurityRule(header, impl)`, `IClientSecurityRuleInfoSource`).
+- **Client rules**: `ClientSecurityRule(name)`, `SecurityRuleHeader(name)`, a "name → implementation" mapping (`AddSecurityRule(header, impl)`, `IClientSecurityRuleInfoSource`). `ClientSecurityRuleScope` names a subset of client rules; the built-in `ClientSecurityRuleScope.Root` contains all of them (see §4.4).
 - **Current user**: `DomainSecurityRule.CurrentUser` (an object is accessible if it "belongs" to the user; `RelativePathKey` sets the path).
 - **Providers/conditions**: `ProviderSecurityRule`, `ProviderFactorySecurityRule`, `ConditionFactorySecurityRule`, `RelativeConditionSecurityRule` (a condition on a related object), `FactorySecurityRule`; `DomainSecurityRule.AccessDenied` and `SecurityRule.Disabled` are special providers.
 - **Combinators** (`SecurityRuleExtensions`): `.Or(...)`, `.And(...)`, `.Except(...)`, `.Negate()`, and also `.Or<T>(x => cond)` / `.And<T>(...)`.
@@ -67,7 +67,7 @@ DomainSecurityRule.CurrentUser
 bool ok = await securitySystem.HasAccessAsync(SecurityRole.Administrator, ct);
 await securitySystem.CheckAccessAsync(rule, ct);   // throws the exception from IAccessDeniedExceptionService
 ```
-`Runtime/SecuritySystem/SecuritySystem.cs`: the rule is prepared by the access optimizer and evaluated with three-valued logic for `Or`/`And`/`Negate` (`null` = cannot be decided without a domain object, counts as allowed). A plain role rule without custom credential or restriction is checked against the roles from `IAvailableSecurityRoleSource` (cached per `SecuritySystem` instance); any other role rule goes to the `IPermissionSource`s of every `IPermissionSystem`, and it is enough for any of them to return `HasAccessAsync`. `IAvailableClientSecurityRuleSource` lists the client rules that pass `HasAccessAsync`; it does not expand rules itself: the usual primitive role rules are matched against the available roles, custom rules fall back to per-rule permission queries. Per-user instances are created by `ISecuritySystemFactory`, `IAvailableSecurityRoleSourceFactory` and `IAvailableClientSecurityRuleSourceFactory`.
+`Runtime/SecuritySystem/SecuritySystem.cs`: the rule is prepared by the access optimizer and evaluated with three-valued logic for `Or`/`And`/`Negate` (`null` = cannot be decided without a domain object, counts as allowed). A plain role rule without custom credential or restriction is checked against the roles from `IAvailableSecurityRoleSource` (cached per `SecuritySystem` instance); any other role rule goes to the `IPermissionSource`s of every `IPermissionSystem`, and it is enough for any of them to return `HasAccessAsync`. `IAvailableClientSecurityRuleSource.GetAvailableSecurityRules(scope)` lists the client rules of the scope that pass `HasAccessAsync`; it does not expand rules itself: the usual primitive role rules are matched against the available roles, custom rules fall back to per-rule permission queries. Per-user instances are created by `ISecuritySystemFactory`, `IAvailableSecurityRoleSourceFactory` and `IAvailableClientSecurityRuleSourceFactory`.
 
 ### 4.2. For domain objects: `IDomainSecurityService<T>` → `ISecurityProvider<T>`
 ```csharp
@@ -86,6 +86,28 @@ The `Runtime/Builders` folder: three families of filter builders: `QueryBuilder`
 
 ### 4.3. Attributes in DI
 `[ViewSecurity]`, `[EditSecurity]`, `[DisabledSecurity]` on a constructor parameter: inject an `ISecurityProvider<T>` of the required mode as a keyed service (`FromKeyedServices(nameof(SecurityRule.View))`).
+
+### 4.4. Available client rules and scopes
+Two services tell a UI which client rules are available, both for a `ClientSecurityRuleScope`:
+
+| Service | Checks | For another user |
+|---|---|---|
+| `IAvailableClientSecurityRuleSource` | Without a domain object (`ISecuritySystem`, §4.1) | `IAvailableClientSecurityRuleSourceFactory.Create(credential)` |
+| `IAvailableClientSecurityRuleSource<T>` | Against one object (`IDomainSecurityService<T>`, §4.2) | `IAvailableClientSecurityRuleSourceFactory<T>.Create(credential)` |
+
+```csharp
+public static ClientSecurityRuleScope TestScope { get; } = new(nameof(TestScope));
+
+// Configuration
+.AddClientSecurityRuleScope(TestScope, SecurityRule.View.ToDomain<TestObject>(), SecurityRule.View.ToDomain<BusinessUnit>())
+
+// Usage
+await foreach (var rule in source.GetAvailableSecurityRules(testObject, TestScope)) { ... }
+```
+
+- `IAvailableClientSecurityRuleSource<T>` checks **every** rule of the scope against the object, whatever type the rule was declared for. A rule that cannot be applied to `T` throws instead of being skipped: `DomainSecurityRule.CurrentUser` fails with `Can't found RelativePath` if `T` has no path to the user type. So `Root` often does not fit the generic service; register a scope with applicable rules.
+- Each rule passed to `AddClientSecurityRuleScope` must match exactly one registered client rule, by implementation or, for `ClientSecurityRule(name)`, by name. Use the name when several client rules share an implementation. Client rule names are unique across all sources. A rule passed twice is included once; the order of the rules in a scope is not guaranteed.
+- Scopes are resolved on first use, all at once: an unknown rule or a scope registered twice breaks every scope, including `Root`. An unregistered scope throws `KeyNotFoundException`.
 
 ## 5. Configuration (`ISecuritySystemSetup`)
 
@@ -108,6 +130,7 @@ The `Runtime/Builders` folder: three families of filter builders: `QueryBuilder`
 | `SetSecurityAdministratorRule(rule)` | The "security administrator" rule |
 | `SetSecurityAccessorInfinityStorage<T>()` | Storage of "infinite" accessors |
 | `AddClientSecurityRuleInfoSource<T>()`, `SetClientDomainModeSecurityRuleSource<T>()` | Client rules (for the UI) |
+| `AddClientSecurityRuleScope(scope, rules)` | Named subset of client rules (see §4.4) |
 | `AddExtensions(services => ...)` | Arbitrary registrations |
 | `AutoAddSelfRelativePath`, `InitializeDefaultRoles` | Flags |
 
@@ -168,11 +191,11 @@ A role with `IsVirtual = true` in `SecurityRoleInfo`. Implementation: `VirtualPe
 | Project | Role |
 |---|---|
 | `ExampleApp.Domain` | Domain: `BusinessUnit`, `ManagementUnit`, `Employee`, `Location`, `TestObject`, ancestor links (`*DirectAncestorLink`, `*UndirectAncestorLink`), `Auth/General/*`, `Auth/Virtual/*` |
-| `ExampleApp.Application` | Roles (`ExampleSecurityRole`), `IRepository` |
+| `ExampleApp.Application` | Roles (`ExampleSecurityRole`), client rule scopes (`ExampleClientSecurityRuleScope`), `IRepository` |
 | `ExampleApp.Infrastructure` | **The main place to read**: `AddInfrastructure` → `AddSecuritySystem(...)` (full configuration), `Repository<T>` with an `ISecurityProvider` check |
 | `ExampleApp.Infrastructure.EntityFramework` / `.NHibernate` | ORM implementations (DbContext/NHibernate mappings) |
 | `ExampleApp.Api`, `.Api.EntityFramework`, `.Api.NHibernate` | ASP.NET host, `Program.cs` (`AddInfrastructure().AddConfigurator()`, Negotiate authentication, Swagger) |
-| `ExampleApp.IntegrationTests` (+ `.EntityFramework`, `.NHibernate`) | Scenario tests on SQLite: `GeneralPermissionTests`, `VirtualPermissionTests`, `RestrictionFilterTests`, `RunAsTests`, `ImpersonateServiceTests`, `PermissionDelegatedFromTests`, `NotificationTests`, `ClientSecurityRuleTests`, `CustomCredentialTests`, `ConfiguratorApiTests`, … The best source of "how to call it" examples |
+| `ExampleApp.IntegrationTests` (+ `.EntityFramework`, `.NHibernate`) | Scenario tests on SQLite: `GeneralPermissionTests`, `VirtualPermissionTests`, `RestrictionFilterTests`, `RunAsTests`, `ImpersonateServiceTests`, `PermissionDelegatedFromTests`, `NotificationTests`, `ClientSecurityRuleTests`, `AvailableClientSecurityRuleDomainTests`, `CustomCredentialTests`, `ConfiguratorApiTests`, … The best source of "how to call it" examples |
 
 `Anch.SecuritySystem.DiTests`: checks without a database (`TestPermissionSystem`, `TestQueryableSource` as in-memory sources).
 

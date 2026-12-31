@@ -13,6 +13,7 @@ A quick pointer for navigating the code. All paths are relative to `src/`. Proje
 | Find the implementation of interface `IFoo` | `*/Anch.*.Runtime/` (search `class .* : IFoo`) |
 | Understand how to restrict data access by roles | [modules/security-system.md](modules/security-system.md), `SecuritySystem/_Example/ExampleApp.Infrastructure/DependencyInjection/ServiceCollectionExtensions.cs` |
 | Add a new role/rule/security context | `ISecuritySystemSetup` (`SecuritySystem/Anch.SecuritySystem/DependencyInjection/`), rules: `SecuritySystem/Anch.SecuritySystem.Rules/` |
+| Tell a UI which client rules (buttons) are available | [modules/security-system.md](modules/security-system.md) §4.4, `SecuritySystem/Anch.SecuritySystem.Abstractions/AvailableSecurity/` |
 | See how the SQL access filter is built | `SecuritySystem/Anch.SecuritySystem.Runtime/Builders/`, `Providers/RoleBaseSecurityPathProvider.cs` |
 | Permissions stored in the application database | `SecuritySystem/Anch.SecuritySystem.GeneralPermission*` |
 | Permissions computed from domain data | `SecuritySystem/Anch.SecuritySystem.VirtualPermission*` |

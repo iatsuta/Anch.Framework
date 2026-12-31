@@ -1,0 +1,3 @@
+﻿namespace ExampleApp.IntegrationTests;
+
+public class AvailableClientSecurityRuleDomainTestsImpl(IServiceProvider rootServiceProvider) : AvailableClientSecurityRuleDomainTests(rootServiceProvider);

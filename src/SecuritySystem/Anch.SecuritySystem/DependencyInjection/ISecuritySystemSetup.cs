@@ -171,6 +171,19 @@ public interface ISecuritySystemSetup
     ISecuritySystemSetup AddClientSecurityRuleInfoSource<TClientSecurityRuleInfoSource>()
         where TClientSecurityRuleInfoSource : class, IClientSecurityRuleInfoSource;
 
+    /// <summary>Registers a named set of client rules that can be checked together through <c>IAvailableClientSecurityRuleSource</c>.</summary>
+    /// <remarks>
+    /// The rules are resolved when scopes are first used, not at registration. An invalid rule or a scope registered twice
+    /// (<see cref="ClientSecurityRuleScope.Root"/> is always registered) then breaks every scope.
+    /// </remarks>
+    /// <param name="scope">The scope to register.</param>
+    /// <param name="rules">
+    /// The rules of the scope; each must match exactly one registered client rule. Pass either the implementation, for example
+    /// <c>SecurityRule.View.ToDomain&lt;T&gt;()</c>, or a <see cref="DomainSecurityRule.ClientSecurityRule"/> with the rule name
+    /// (required when several client rules share an implementation).
+    /// </param>
+    ISecuritySystemSetup AddClientSecurityRuleScope(ClientSecurityRuleScope scope, params DomainSecurityRule[] rules);
+
     /// <summary>Adds a source of client security rules (named rules a UI can request).</summary>
     /// <param name="sourceType">The source type.</param>
     ISecuritySystemSetup AddClientSecurityRuleInfoSource(Type sourceType);
